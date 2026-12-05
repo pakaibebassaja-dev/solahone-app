@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   Edit3,
+  KeyRound,
   Loader2,
   MapPin,
   Percent,
@@ -48,7 +49,6 @@ export function SettingsView() {
   const meta = useMemo(() => getSegmentMeta(activeStore?.business_type), [activeStore?.business_type]);
   const typedStaff = staff as ExtendedStaff[];
 
-  // Form tambah staff
   const [newStaffName, setNewStaffName] = useState("");
   const [newStaffNickname, setNewStaffNickname] = useState("");
   const [newStaffPhone, setNewStaffPhone] = useState("");
@@ -62,7 +62,6 @@ export function SettingsView() {
   const [newStaffAddress, setNewStaffAddress] = useState("");
   const [addingStaff, setAddingStaff] = useState(false);
 
-  // Form edit staff
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editNickname, setEditNickname] = useState("");
@@ -75,7 +74,12 @@ export function SettingsView() {
   const [editAddress, setEditAddress] = useState("");
   const [savingStaffEdit, setSavingStaffEdit] = useState(false);
 
-  // Form tambah layanan
+  // Buat akun login WA pegawai
+  const [accountStaffId, setAccountStaffId] = useState<string | null>(null);
+  const [accountPassword, setAccountPassword] = useState("");
+  const [creatingAccount, setCreatingAccount] = useState(false);
+
+  // Form layanan
   const [newServiceName, setNewServiceName] = useState("");
   const [newServiceCategory, setNewServiceCategory] = useState("Utama");
   const [newServicePrice, setNewServicePrice] = useState<number>(50000);
@@ -111,7 +115,7 @@ export function SettingsView() {
   const notifySaved = (msg: string) => {
     setErrorNotice("");
     setSavedNotice(msg);
-    setTimeout(() => setSavedNotice(""), 3500);
+    setTimeout(() => setSavedNotice(""), 4500);
   };
 
   const handleAddStaff = async (e: React.FormEvent) => {
@@ -150,13 +154,14 @@ export function SettingsView() {
   };
 
   const startEditingStaff = (st: ExtendedStaff) => {
+    setAccountStaffId(null);
     setEditingStaffId(st.id);
     setEditName(st.full_name);
     setEditNickname(st.nickname || "");
     setEditPhone(st.whatsapp_number || "");
     setEditPosition(st.position || meta.staffLabel);
     setEditSpecialty(st.specialty || "");
-    setEditCommission(String(st.commission_percent ?? 0));
+    setEditCommission(String(st.commission_percent ?? st.commission_rate ?? 0));
     setEditJoinDate(st.join_date || new Date().toISOString().split("T")[0]);
     setEditStatus(st.employment_status || (st.is_active ? "active" : "resigned"));
     setEditAddress(st.address || "");
@@ -174,6 +179,7 @@ export function SettingsView() {
         whatsapp_number: normalizedWa,
         specialty: editSpecialty.trim(),
         is_active: activeFlag,
+        commission_rate: Number(editCommission) || 0,
         position: editPosition.trim() || meta.staffLabel,
         commission_percent: Number(editCommission) || 0,
         join_date: editJoinDate || null,
@@ -187,6 +193,45 @@ export function SettingsView() {
       setErrorNotice(err instanceof Error ? err.message : `Gagal memperbarui ${meta.staffLabel}.`);
     } finally {
       setSavingStaffEdit(false);
+    }
+  };
+
+  const handleCreateStaffLogin = async (st: ExtendedStaff) => {
+    const normWa = normalizeWhatsApp(st.whatsapp_number || "");
+    if (!normWa) {
+      setErrorNotice(`Isi Nomor WhatsApp ${st.full_name} dulu lewat tombol Edit Profil sebelum membuat akun login.`);
+      return;
+    }
+    if (accountPassword.length < 6) {
+      setErrorNotice("Password akun pegawai minimal 6 karakter.");
+      return;
+    }
+
+    setCreatingAccount(true);
+    setErrorNotice("");
+    try {
+      const response = await fetch("/api/staff-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storeId: activeStore.id,
+          fullName: st.full_name,
+          whatsappNumber: normWa,
+          password: accountPassword,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setErrorNotice(data.error || "Gagal membuat akun login pegawai.");
+        return;
+      }
+      setAccountStaffId(null);
+      setAccountPassword("");
+      notifySaved(data.message || `Akun login WA ${normWa} siap digunakan.`);
+    } catch {
+      setErrorNotice("Gagal terhubung ke server pembuatan akun.");
+    } finally {
+      setCreatingAccount(false);
     }
   };
 
@@ -266,13 +311,13 @@ export function SettingsView() {
           Pengaturan Usaha &amp; Layanan
         </h1>
         <p className="mt-0.5 text-xs text-zinc-600">
-          Kelola aset pegawai ({meta.staffLabelPlural}), katalog layanan &amp; tarif, serta target loyalitas stempel.
+          Kelola aset pegawai ({meta.staffLabelPlural}), akun login kasir/pegawai (via No. WA), katalog layanan, dan stempel.
         </p>
       </div>
 
       {savedNotice && (
         <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs font-bold text-emerald-950">
-          <CheckCircle2 className="h-4 w-4 text-[#059669]" />
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669]" />
           {savedNotice}
         </div>
       )}
@@ -290,8 +335,7 @@ export function SettingsView() {
             Manajemen Aset {meta.staffLabelPlural} ({typedStaff.length} orang)
           </h2>
           <p className="text-xs text-zinc-500">
-            Kelola biodata, jabatan, spesialisasi keahlian, persentase komisi, masa kerja, dan status aktif tim di{" "}
-            {activeStore.name}.
+            Isi Nomor WhatsApp pegawai agar Anda bisa langsung membuatkan akun login kasir/pegawai memakai No. WA &amp; Password.
           </p>
         </div>
 
@@ -326,7 +370,7 @@ export function SettingsView() {
 
             <div>
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-zinc-600">
-                Nomor WhatsApp
+                Nomor WhatsApp (Untuk Login)
               </label>
               <input
                 type="tel"
@@ -444,6 +488,9 @@ export function SettingsView() {
           ) : (
             typedStaff.map((st) => {
               const isEditing = editingStaffId === st.id;
+              const isCreatingAcc = accountStaffId === st.id;
+              const commVal = st.commission_percent ?? st.commission_rate ?? 0;
+
               return (
                 <div key={st.id} className="p-4">
                   {isEditing ? (
@@ -567,279 +614,121 @@ export function SettingsView() {
                       </div>
                     </div>
                   ) : (
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#18181B] text-xs font-bold text-amber-300">
-                          {st.nickname?.[0] || st.full_name[0]}
+                    <div className="space-y-3">
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#18181B] text-xs font-bold text-amber-300">
+                            {st.nickname?.[0] || st.full_name[0]}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-xs font-bold text-[#18181B]">{st.full_name}</p>
+                              {st.nickname && (
+                                <span className="text-[11px] text-zinc-500">({st.nickname})</span>
+                              )}
+                              {renderStatusBadge(st)}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600">
+                              <span className="inline-flex items-center gap-1 font-medium text-[#B45309]">
+                                <Briefcase className="h-3 w-3" />
+                                {st.position || meta.staffLabel}
+                                {st.specialty ? ` • ${st.specialty}` : ""}
+                              </span>
+
+                              <span className="inline-flex items-center gap-1 font-semibold text-zinc-700">
+                                <Percent className="h-3 w-3 text-amber-600" />
+                                Komisi {commVal}%
+                              </span>
+
+                              {st.join_date && (
+                                <span className="inline-flex items-center gap-1 text-zinc-500">
+                                  <Calendar className="h-3 w-3" />
+                                  Gabung: {st.join_date}
+                                </span>
+                              )}
+
+                              {st.whatsapp_number && (
+                                <a
+                                  href={`https://wa.me/${st.whatsapp_number}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                                >
+                                  <Phone className="h-3 w-3" />
+                                  +{st.whatsapp_number}
+                                </a>
+                              )}
+
+                              {st.address && (
+                                <span className="inline-flex items-center gap-1 text-zinc-500">
+                                  <MapPin className="h-3 w-3" />
+                                  {st.address}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-xs font-bold text-[#18181B]">{st.full_name}</p>
-                            {st.nickname && (
-                              <span className="text-[11px] text-zinc-500">({st.nickname})</span>
-                            )}
-                            {renderStatusBadge(st)}
-                          </div>
 
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600">
-                            <span className="inline-flex items-center gap-1 font-medium text-[#B45309]">
-                              <Briefcase className="h-3 w-3" />
-                              {st.position || meta.staffLabel}
-                              {st.specialty ? ` • ${st.specialty}` : ""}
-                            </span>
+                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingStaffId(null);
+                              setAccountStaffId(isCreatingAcc ? null : st.id);
+                              setAccountPassword("");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-[#18181B] px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-zinc-800"
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            Akun Login WA
+                          </button>
 
-                            <span className="inline-flex items-center gap-1 font-semibold text-zinc-700">
-                              <Percent className="h-3 w-3 text-amber-600" />
-                              Komisi {st.commission_percent ?? 0}%
-                            </span>
-
-                            {st.join_date && (
-                              <span className="inline-flex items-center gap-1 text-zinc-500">
-                                <Calendar className="h-3 w-3" />
-                                Gabung: {st.join_date}
-                              </span>
-                            )}
-
-                            {st.whatsapp_number && (
-                              <a
-                                href={`https://wa.me/${st.whatsapp_number}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
-                              >
-                                <Phone className="h-3 w-3" />
-                                +{st.whatsapp_number}
-                              </a>
-                            )}
-
-                            {st.address && (
-                              <span className="inline-flex items-center gap-1 text-zinc-500">
-                                <MapPin className="h-3 w-3" />
-                                {st.address}
-                              </span>
-                            )}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => startEditingStaff(st)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-[#B45309] hover:bg-amber-100"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            Edit Profil
+                          </button>
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => startEditingStaff(st)}
-                        className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-[#B45309] hover:bg-amber-100 sm:self-center"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        Edit Profil
-                      </button>
+                      {isCreatingAcc && (
+                        <div className="flex flex-col gap-2.5 rounded-xl border border-amber-300 bg-amber-50/80 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="text-xs">
+                            <p className="font-bold text-[#18181B]">
+                              Buat / Reset Akun Login Kasir untuk {st.full_name}
+                            </p>
+                            <p className="text-[11px] text-zinc-600">
+                              ID Login:{" "}
+                              <span className="font-mono font-bold text-[#B45309]">
+                                {st.whatsapp_number ? `+${st.whatsapp_number}` : "Belum ada No. WA (Edit Profil dulu)"}
+                              </span>
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              value={accountPassword}
+                              onChange={(e) => setAccountPassword(e.target.value)}
+                              placeholder="Buat password (min 6 huruf/angka)"
+                              className="min-h-[38px] rounded-lg border border-zinc-300 bg-white px-3 text-xs font-semibold text-[#18181B]"
+                            />
+                            <button
+                              type="button"
+                              disabled={creatingAccount || !st.whatsapp_number}
+                              onClick={() => handleCreateStaffLogin(st)}
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              {creatingAccount ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                              Simpan Akun
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               );
-            })
-          )}
-        </div>
-      </section>
-
-      {/* SECTION 2: KATALOG LAYANAN & HARGA */}
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card sm:p-6">
-        <div className="border-b border-zinc-100 pb-3">
-          <h2 className="font-serif text-lg font-bold text-[#18181B]">
-            {meta.serviceLabel} ({services.length} item)
-          </h2>
-          <p className="text-xs text-zinc-500">
-            Katalog layanan yang dapat dipilih saat transaksi kasir. Setiap layanan memiliki poin stempel dan jadwal pengingat.
-          </p>
-        </div>
-
-        <form onSubmit={handleAddService} className="mt-4 grid gap-3 sm:grid-cols-5">
-          <input
-            type="text"
-            required
-            value={newServiceName}
-            onChange={(e) => setNewServiceName(e.target.value)}
-            placeholder="Nama Layanan Baru"
-            className="min-h-[44px] rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3 text-xs font-semibold text-[#18181B] outline-none focus:border-[#B45309] focus:bg-white"
-          />
-          <input
-            type="text"
-            value={newServiceCategory}
-            onChange={(e) => setNewServiceCategory(e.target.value)}
-            placeholder="Kategori Layanan"
-            className="min-h-[44px] rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3 text-xs font-medium text-[#18181B] outline-none focus:border-[#B45309] focus:bg-white"
-          />
-          <input
-            type="number"
-            min={0}
-            step={5000}
-            value={newServicePrice}
-            onChange={(e) => setNewServicePrice(Number(e.target.value))}
-            placeholder="Harga (Rp)"
-            className="min-h-[44px] rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3 text-xs font-semibold text-[#18181B] outline-none focus:border-[#B45309] focus:bg-white"
-          />
-          <div className="flex gap-2">
-            <input
-              type="number"
-              min={1}
-              max={10}
-              value={newServiceStamps}
-              onChange={(e) => setNewServiceStamps(Number(e.target.value))}
-              placeholder="Stempel"
-              title="Stempel yang diperoleh"
-              className="min-h-[44px] w-20 rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3 text-center text-xs font-bold text-[#18181B]"
-            />
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={newServiceReminder}
-              onChange={(e) => setNewServiceReminder(Number(e.target.value))}
-              placeholder="Hari"
-              title="Jadwal pengingat ulang (hari)"
-              className="min-h-[44px] w-20 rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3 text-center text-xs font-bold text-[#18181B]"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={addingService || !newServiceName.trim()}
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#B45309] px-4 text-xs font-bold text-white transition hover:bg-[#92400E] disabled:opacity-50"
-          >
-            {addingService ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            Tambah Layanan
-          </button>
-        </form>
-
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-          {services.map((srv) => (
-            <div key={srv.id} className="flex items-center justify-between rounded-xl border border-zinc-200 bg-[#F8F7F4] p-3 text-xs">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                  {srv.category}
-                </span>
-                <p className="font-bold text-[#18181B]">{srv.name}</p>
-                <p className="text-[11px] font-semibold text-[#B45309]">
-                  {formatCurrencyIdr(Number(srv.price))} • +{srv.stamps_earned} stempel
-                </p>
-              </div>
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                {srv.reminder_days || activeStore.default_reminder_days} hari
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* SECTION 3: PENGATURAN TOKO & LOYALITAS */}
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card sm:p-6">
-        <div className="border-b border-zinc-100 pb-3">
-          <h2 className="font-serif text-lg font-bold text-[#18181B]">Pengaturan Toko &amp; Aturan Stempel</h2>
-          <p className="text-xs text-zinc-500">
-            Sesuaikan identitas toko, nomor WhatsApp kasir, dan target reward stempel.
-          </p>
-        </div>
-
-        <form onSubmit={handleSaveStoreSettings} className="mt-4 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-zinc-600">
-                Nama Usaha / Toko
-              </label>
-              <input
-                type="text"
-                required
-                value={storeName}
-                onChange={(e) => setStoreName(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3.5 text-xs font-semibold text-[#18181B] outline-none focus:border-[#B45309] focus:bg-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-zinc-600">
-                ID Toko SolahOne (Generator Otomatis)
-              </label>
-              <input
-                type="text"
-                disabled
-                value={activeStore.id}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-100 px-3.5 font-mono text-xs font-bold text-zinc-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-zinc-600">
-                No. WhatsApp Toko / Owner
-              </label>
-              <input
-                type="tel"
-                value={storePhone}
-                onChange={(e) => setStorePhone(e.target.value)}
-                placeholder="cth: 081234567890"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3.5 text-xs font-semibold text-[#18181B] outline-none focus:border-[#B45309] focus:bg-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-zinc-600">
-                Alamat Lokasi Usaha
-              </label>
-              <input
-                type="text"
-                value={storeAddress}
-                onChange={(e) => setStoreAddress(e.target.value)}
-                placeholder="cth: Jl. Kemang Raya No. 42"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3.5 text-xs font-medium text-[#18181B] outline-none focus:border-[#B45309] focus:bg-white"
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-zinc-600">
-                Target Stempel untuk 1x Hadiah Gratis
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={30}
-                required
-                value={stampsTarget}
-                onChange={(e) => setStampsTarget(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3.5 text-xs font-bold text-[#18181B] outline-none focus:border-[#B45309] focus:bg-white"
-              />
-              <p className="mt-1 text-[11px] text-zinc-400">
-                Kartu loyalitas pelanggan akan reset otomatis setelah mencapai target ini.
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-zinc-600">
-                Default Jadwal Pengingat Ulang (Hari)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={180}
-                required
-                value={reminderDays}
-                onChange={(e) => setReminderDays(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-[#F8F7F4] px-3.5 text-xs font-bold text-[#18181B] outline-none focus:border-[#B45309] focus:bg-white"
-              />
-              <p className="mt-1 text-[11px] text-zinc-400">
-                Default segmen {meta.label}: {meta.defaultReminderDays} hari.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={savingSettings}
-            className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#B45309] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#92400E] disabled:opacity-60"
-          >
-            {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Simpan Pengaturan Toko
-          </button>
-        </form>
-      </section>
-    </div>
-  );
-}

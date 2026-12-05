@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  ShieldCheck,
   Users,
   X,
 } from "lucide-react";
@@ -39,9 +40,20 @@ export function AppShell({ children }: AppShellProps) {
     return null;
   }
 
-  const isOwnerOrAdmin = profile?.role === "owner" || profile?.role === "super_admin";
+  const isPlatformTeam = profile?.role === "super_admin" || profile?.role === "admin";
+  const isOwnerOrAdmin = profile?.role === "owner" || isPlatformTeam;
 
   const navItems = [
+    ...(isPlatformTeam
+      ? [
+          {
+            href: "/admin",
+            label: "Pusat Admin & Rekap Toko",
+            description: "Grafik & omzet seluruh toko",
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
     {
       href: "/",
       label: "Kasir & Transaksi",
@@ -77,15 +89,13 @@ export function AppShell({ children }: AppShellProps) {
     router.push("/login");
   };
 
-  const otherStores =
-    profile?.role === "super_admin"
-      ? availableStores.filter((s) => s.id !== activeStore.id)
-      : [];
+  const otherStores = isPlatformTeam
+    ? availableStores.filter((s) => s.id !== activeStore.id)
+    : [];
 
   const sidebarBody = (
     <div className="flex h-full flex-col justify-between bg-[#18181B] text-zinc-100">
       <div>
-        {/* Brand Header with SolahOne Golden Shield */}
         <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
           <Link href="/" className="flex items-center gap-3" onClick={() => setMobileMenuOpen(false)}>
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/20 bg-[#0B0D10] p-1 shadow-sm">
@@ -115,7 +125,6 @@ export function AppShell({ children }: AppShellProps) {
           </button>
         </div>
 
-        {/* Active Store Card with ID & Segment */}
         <div className="mx-4 mt-4 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-3.5">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#059669]">
@@ -128,14 +137,13 @@ export function AppShell({ children }: AppShellProps) {
           </div>
           <p className="mt-1.5 font-serif text-base font-bold text-white">{activeStore.name}</p>
           <div className="mt-1 flex items-center justify-between text-xs text-zinc-400">
-            <span className="truncate">{profile?.full_name || "Owner"}</span>
-            <span className="text-[11px] font-semibold text-zinc-500">
-              Target: {activeStore.stamps_for_reward} Stempel
+            <span className="truncate">{profile?.full_name || "Pengguna"}</span>
+            <span className="text-[11px] font-semibold uppercase text-amber-400/80">
+              {profile?.role || "owner"}
             </span>
           </div>
         </div>
 
-        {/* Navigation Links */}
         <nav className="mt-5 space-y-1.5 px-3">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -170,9 +178,8 @@ export function AppShell({ children }: AppShellProps) {
         </nav>
       </div>
 
-      {/* Bottom Switcher & Logout */}
       <div className="space-y-2 border-t border-zinc-800 p-4">
-        {otherStores.map((store) => (
+        {otherStores.slice(0, 3).map((store) => (
           <button
             key={store.id}
             type="button"
@@ -201,12 +208,10 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="flex min-h-screen bg-[#F8F7F4] text-[#18181B]">
-      {/* Desktop Sidebar */}
       <aside className="hidden w-72 shrink-0 border-r border-zinc-800 lg:block">
         <div className="sticky top-0 h-screen">{sidebarBody}</div>
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
@@ -217,7 +222,6 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       )}
 
-      {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#18181B] px-4 py-3 text-white lg:hidden">
           <div className="flex items-center gap-3">

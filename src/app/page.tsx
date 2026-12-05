@@ -11,10 +11,9 @@ export default function HomePage() {
   const { hydrated, loadingData, activeStore, profile } = useBarberPulse();
   const router = useRouter();
 
-  // Super admin auto-redirect to control center
   useEffect(() => {
-    if (hydrated && profile?.role === "super_admin") {
-      router.replace("/super-admin");
+    if (hydrated && (profile?.role === "super_admin" || profile?.role === "admin")) {
+      router.replace("/admin");
     }
   }, [hydrated, profile?.role, router]);
 
@@ -28,12 +27,11 @@ export default function HomePage() {
     );
   }
 
-  // Super admin sees redirect, don't show store UI
-  if (profile?.role === "super_admin") {
+  if (profile?.role === "super_admin" || profile?.role === "admin") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0B0D10]">
         <div className="rounded-2xl border border-amber-500/30 bg-zinc-900/80 px-6 py-4 text-sm font-semibold text-amber-300">
-          Mengalihkan ke Pusat Kendali...
+          Mengalihkan ke Pusat Kendali Platform...
         </div>
       </div>
     );

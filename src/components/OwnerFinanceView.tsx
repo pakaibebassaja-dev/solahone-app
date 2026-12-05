@@ -45,7 +45,6 @@ export function OwnerFinanceView() {
   const [startDate, setStartDate] = useState<string>(firstOfMonthStr);
   const [endDate, setEndDate] = useState<string>(todayStr);
 
-  // Kunci akses khusus Owner & Super Admin
   const isAuthorized = profile?.role === "owner" || profile?.role === "super_admin";
 
   const handlePresetChange = (next: PeriodPreset) => {
@@ -70,7 +69,6 @@ export function OwnerFinanceView() {
     }
   };
 
-  // Filter kunjungan sesuai periode tanggal
   const filteredVisits = useMemo(() => {
     return visits.filter((v) => {
       if (preset === "all") return true;
@@ -81,7 +79,6 @@ export function OwnerFinanceView() {
     });
   }, [visits, preset, startDate, endDate]);
 
-  // Kalkulasi Rekap Keuangan & Bagi Hasil Komisi per Pegawai
   const report = useMemo(() => {
     const typedStaff = staff as ExtendedStaff[];
     const staffMap = new Map<string, ExtendedStaff>(typedStaff.map((s) => [s.id, s]));
@@ -213,33 +210,9 @@ export function OwnerFinanceView() {
     ];
 
     const rows = report.staffBreakdown.map((r) => [
-      `"${r.name}"`, `"${r.roleLabel}"`,
+      `"${r.name}"`,
+      `"${r.roleLabel}"`,
       r.txCount,
       r.grossSales,
       r.commissionRate,
-      r.commissionAmount,
-      r.tips,
-      r.netStoreShare,
-    ]);
-
-    rows.push([
-      '"TOTAL KESELURUHAN"',
-      '""',
-      report.paidTransactions,
-      report.grossRevenue,
-      '""',
-      report.totalStaffCommission,
-      report.totalTips,
-      report.ownerNetIncome,
-    ]);
-
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `Laporan-Keuangan-${activeStore.id}-${startDate || "Semua"
+      r.

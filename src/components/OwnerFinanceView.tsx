@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import {
   Award,
+  BarChart3,
   Calendar,
   Download,
   Lock,
@@ -45,7 +46,8 @@ export function OwnerFinanceView() {
   const [startDate, setStartDate] = useState<string>(firstOfMonthStr);
   const [endDate, setEndDate] = useState<string>(todayStr);
 
-  const isAuthorized = profile?.role === "owner" || profile?.role === "super_admin";
+  const isAuthorized =
+    profile?.role === "owner" || profile?.role === "super_admin" || profile?.role === "admin";
 
   const handlePresetChange = (next: PeriodPreset) => {
     setPreset(next);
@@ -125,6 +127,11 @@ export function OwnerFinanceView() {
       { serviceName: string; count: number; totalRevenue: number }
     >();
 
+    const perDay = new Map<
+      string,
+      { date: string; label: string; gross: number; commission: number; net: number; txCount: number }
+    >();
+
     for (const v of filteredVisits) {
       if (v.is_reward_redeemed) {
         rewardRedemptions += 1;
@@ -147,6 +154,7 @@ export function OwnerFinanceView() {
       existingSrv.totalRevenue += amount;
       perService.set(sName, existingSrv);
 
+      let txCommission = 0;
       if (v.staff_id) {
         const st = staffMap.get(v.staff_id);
         const rate = Number(st?.commission_percent ?? st?.commission_rate ?? 0);
@@ -163,14 +171,31 @@ export function OwnerFinanceView() {
           netStoreShare: 0,
         };
 
-        const comm = Math.round((amount * row.commissionRate) / 100);
+        txCommission = Math.round((amount * row.commissionRate) / 100);
         row.txCount += 1;
         row.grossSales += amount;
         row.tips += tip;
-        row.commissionAmount += comm;
-        row.netStoreShare += amount - comm;
+        row.commissionAmount += txCommission;
+        row.netStoreShare += amount - txCommission;
         perStaff.set(v.staff_id, row);
       }
+
+      const dObj = new Date(v.created_at);
+      const dKey = toLocalDateStr(dObj);
+      const dLabel = `${String(dObj.getDate()).padStart(2, "0")}/${String(dObj.getMonth() + 1).padStart(2, "0")}`;
+      const dayItem = perDay.get(dKey) || {
+        date: dKey,
+        label: dLabel,
+        gross: 0,
+        commission: 0,
+        net: 0,
+        txCount: 0,
+      };
+      dayItem.gross += amount;
+      dayItem.commission += txCommission;
+      dayItem.net += amount - txCommission;
+      dayItem.txCount += 1;
+      perDay.set(dKey, dayItem);
     }
 
     const staffBreakdown = Array.from(perStaff.values()).sort(
@@ -184,6 +209,12 @@ export function OwnerFinanceView() {
       (a, b) => b.totalRevenue - a.totalRevenue
     );
 
+    const dailyTrend = Array.from(perDay.values())
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-14);
+
+    const maxDailyGross = Math.max(1, ...dailyTrend.map((d) => d.gross));
+
     return {
       grossRevenue,
       totalTips,
@@ -193,10 +224,12 @@ export function OwnerFinanceView() {
       ownerNetIncome,
       staffBreakdown,
       serviceBreakdown,
+      dailyTrend,
+      maxDailyGross,
     };
   }, [filteredVisits, staff, meta.staffLabel]);
 
-const handleExportCsv = () => {
+  const handleExportCsv = () => {
     if (!activeStore) return;
     const headers = [
       "Nama Pegawai",
@@ -280,7 +313,7 @@ const handleExportCsv = () => {
             Laporan Keuangan &amp; Komisi Tim
           </h1>
           <p className="mt-0.5 text-xs text-zinc-600">
-            Rekap otomatis pendapatan kotor, bagi hasil komisi {meta.staffLabelPlural}, dan laba bersih pemilik usaha.
+            Rekap otomatis pendapatan kotor, grafik perkembangan omzet, bagi hasil komisi {meta.staffLabelPlural}, dan laba bersih.
           </p>
         </div>
 
@@ -402,6 +435,57 @@ const handleExportCsv = () => {
         </div>
       </div>
 
+      {/* GRAFIK PERKEMBANGAN OMZET HARIAN */}
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-[#B45309]" />
+            <h2 className="font-serif text-lg font-bold text-[#18181B]">
+              Grafik Perkembangan Omzet Harian
+            </h2>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-emerald-700">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#059669]" /> Bersih Owner
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[#B45309]">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#D97706]" /> Komisi Tim
+            </span>
+          </div>
+        </div>
+
+        {report.dailyTrend.length === 0 ? (
+          <p className="py-8 text-center text-xs text-zinc-400">
+            Belum ada data transaksi pada rentang tanggal ini untuk ditampilkan di grafik.
+          </p>
+        ) : (
+          <div className="mt-5 grid h-52 grid-cols-7 items-end gap-2 sm:grid-cols-14 sm:gap-3">
+            {report.dailyTrend.map((day) => {
+              const totalPct = Math.max(8, Math.round((day.gross / report.maxDailyGross) * 100));
+              const netRatio = day.gross > 0 ? Math.round((day.net / day.gross) * 100) : 100;
+              return (
+                <div key={day.date} className="group flex h-full flex-col items-center justify-end">
+                  <div className="mb-1 hidden text-center text-[10px] font-bold text-zinc-600 group-hover:block">
+                    {formatCurrencyIdr(day.gross)}
+                  </div>
+                  <div
+                    title={`${day.date} • Omzet: ${formatCurrencyIdr(day.gross)} (Bersih: ${formatCurrencyIdr(day.net)})`}
+                    style={{ height: `${totalPct}%` }}
+                    className="flex w-full max-w-[34px] flex-col justify-end overflow-hidden rounded-t-lg bg-amber-500 shadow-sm transition-all group-hover:brightness-105"
+                  >
+                    <div
+                      style={{ height: `${netRatio}%` }}
+                      className="w-full bg-[#059669]"
+                    />
+                  </div>
+                  <span className="mt-1.5 text-[10px] font-bold text-zinc-500">{day.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card sm:p-6">
         <div className="border-b border-zinc-100 pb-3">
           <h2 className="font-serif text-lg font-bold text-[#18181B]">
@@ -437,83 +521,3 @@ const handleExportCsv = () => {
                   <tr key={row.staffId} className="hover:bg-[#F8F7F4]/70">
                     <td className="py-3.5 pr-4">
                       <p className="font-bold text-[#18181B]">{row.name}</p>
-                      <p className="text-[11px] text-zinc-500">{row.roleLabel}</p>
-                    </td>
-                    <td className="py-3.5 px-3 text-center font-semibold text-zinc-700">
-                      {row.txCount}x
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-semibold text-[#18181B]">
-                      {formatCurrencyIdr(row.grossSales)}
-                    </td>
-                    <td className="py-3.5 px-3 text-center">
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 font-bold text-[#B45309]">
-                        {row.commissionRate}
-                        <Percent className="h-2.5 w-2.5" />
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-bold text-[#B45309]">
-                      {formatCurrencyIdr(row.commissionAmount)}
-                    </td>
-                    <td className="py-3.5 px-3 text-right text-zinc-600">
-                      {formatCurrencyIdr(row.tips)}
-                    </td>
-                    <td className="py-3.5 pl-3 text-right font-bold text-[#059669]">
-                      {formatCurrencyIdr(row.netStoreShare)}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-            {report.staffBreakdown.length > 0 && (
-              <tfoot>
-                <tr className="border-t-2 border-zinc-200 bg-[#F8F7F4] font-bold text-[#18181B]">
-                  <td className="py-3 pr-4">TOTAL</td>
-                  <td className="py-3 px-3 text-center">{report.paidTransactions}x</td>
-                  <td className="py-3 px-3 text-right">{formatCurrencyIdr(report.grossRevenue)}</td>
-                  <td className="py-3 px-3 text-center">-</td>
-                  <td className="py-3 px-3 text-right text-[#B45309]">
-                    {formatCurrencyIdr(report.totalStaffCommission)}
-                  </td>
-                  <td className="py-3 px-3 text-right">{formatCurrencyIdr(report.totalTips)}</td>
-                  <td className="py-3 pl-3 text-right text-[#059669]">
-                    {formatCurrencyIdr(report.ownerNetIncome)}
-                  </td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card sm:p-6">
-        <div className="flex items-center gap-2 border-b border-zinc-100 pb-3">
-          <Receipt className="h-4 w-4 text-[#B45309]" />
-          <h2 className="font-serif text-lg font-bold text-[#18181B]">
-            Kontribusi Pendapatan per Layanan
-          </h2>
-        </div>
-
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {report.serviceBreakdown.length === 0 ? (
-            <p className="text-xs text-zinc-500">Belum ada transaksi pada periode ini.</p>
-          ) : (
-            report.serviceBreakdown.map((srv) => (
-              <div
-                key={srv.serviceName}
-                className="flex items-center justify-between rounded-xl border border-zinc-200 bg-[#F8F7F4] p-3 text-xs"
-              >
-                <div className="min-w-0 pr-2">
-                  <p className="truncate font-bold text-[#18181B]">{srv.serviceName}</p>
-                  <p className="text-[11px] text-zinc-500">{srv.count}x dikerjakan</p>
-                </div>
-                <span className="shrink-0 font-bold text-[#B45309]">
-                  {formatCurrencyIdr(srv.totalRevenue)}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}

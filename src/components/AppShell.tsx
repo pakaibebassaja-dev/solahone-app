@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
+  BarChart3,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -38,6 +39,8 @@ export function AppShell({ children }: AppShellProps) {
     return null;
   }
 
+  const isOwnerOrAdmin = profile?.role === "owner" || profile?.role === "super_admin";
+
   const navItems = [
     {
       href: "/",
@@ -51,12 +54,22 @@ export function AppShell({ children }: AppShellProps) {
       description: `${customers.length} terdaftar`,
       icon: Users,
     },
-    {
-      href: "/pengaturan",
-      label: `${meta.staffLabel} & Layanan`,
-      description: "Aset pegawai & tarif",
-      icon: Settings,
-    },
+    ...(isOwnerOrAdmin
+      ? [
+          {
+            href: "/laporan",
+            label: "Laporan Keuangan",
+            description: "Omzet & komisi owner",
+            icon: BarChart3,
+          },
+          {
+            href: "/pengaturan",
+            label: `${meta.staffLabel} & Layanan`,
+            description: "Aset pegawai & tarif",
+            icon: Settings,
+          },
+        ]
+      : []),
   ];
 
   const handleLogout = async () => {

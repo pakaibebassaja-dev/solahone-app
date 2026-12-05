@@ -196,7 +196,7 @@ export function OwnerFinanceView() {
     };
   }, [filteredVisits, staff, meta.staffLabel]);
 
-  const handleExportCsv = () => {
+const handleExportCsv = () => {
     if (!activeStore) return;
     const headers = [
       "Nama Pegawai",
@@ -215,4 +215,305 @@ export function OwnerFinanceView() {
       r.txCount,
       r.grossSales,
       r.commissionRate,
-      r.
+      r.commissionAmount,
+      r.tips,
+      r.netStoreShare,
+    ]);
+
+    rows.push([
+      '"TOTAL KESELURUHAN"',
+      '""',
+      report.paidTransactions,
+      report.grossRevenue,
+      '""',
+      report.totalStaffCommission,
+      report.totalTips,
+      report.ownerNetIncome,
+    ]);
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+
+    const fileStart = startDate || "Semua";
+    const fileEnd = endDate || "HariIni";
+    const fileName = "Laporan-Keuangan-" + activeStore.id + "-" + fileStart + "-sd-" + fileEnd + ".csv";
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  if (!activeStore) return null;
+
+  if (!isAuthorized) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-card">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-[#B45309]">
+          <Lock className="h-6 w-6" />
+        </div>
+        <h2 className="mt-4 font-serif text-xl font-bold text-[#18181B]">
+          Akses Terbatas Khusus Owner
+        </h2>
+        <p className="mt-1 max-w-md text-xs text-zinc-500">
+          Halaman rekap omzet, bagi hasil komisi pegawai, dan laba bersih toko hanya dapat dibuka oleh akun Owner.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
+              Khusus Owner • {meta.label}
+            </span>
+            <span className="text-xs text-zinc-400">• {activeStore.name}</span>
+          </div>
+          <h1 className="mt-1 font-serif text-2xl font-bold tracking-tight text-[#18181B] sm:text-3xl">
+            Laporan Keuangan &amp; Komisi Tim
+          </h1>
+          <p className="mt-0.5 text-xs text-zinc-600">
+            Rekap otomatis pendapatan kotor, bagi hasil komisi {meta.staffLabelPlural}, dan laba bersih pemilik usaha.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#18181B] px-4 text-xs font-bold text-amber-300 shadow-sm transition hover:bg-zinc-800"
+        >
+          <Download className="h-4 w-4" />
+          Download Rekap Excel (CSV)
+        </button>
+      </div>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "today", label: "Hari Ini" },
+                { id: "7d", label: "7 Hari Terakhir" },
+                { id: "month", label: "Bulan Ini" },
+                { id: "all", label: "Semua Waktu" },
+                { id: "custom", label: "Pilih Tanggal" },
+              ] as { id: PeriodPreset; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handlePresetChange(tab.id)}
+                className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                  preset === tab.id
+                    ? "bg-[#B45309] text-white"
+                    : "bg-[#F8F7F4] text-zinc-600 hover:bg-zinc-200/70"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {preset !== "all" && (
+            <div className="flex items-center gap-2 text-xs">
+              <Calendar className="h-4 w-4 text-zinc-400" />
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setPreset("custom");
+                  setStartDate(e.target.value);
+                }}
+                className="rounded-lg border border-zinc-300 bg-[#F8F7F4] px-2.5 py-1.5 font-semibold text-[#18181B]"
+              />
+              <span className="text-zinc-400">s/d</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => {
+                  setPreset("custom");
+                  setEndDate(e.target.value);
+                }}
+                className="rounded-lg border border-zinc-300 bg-[#F8F7F4] px-2.5 py-1.5 font-semibold text-[#18181B]"
+              />
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-zinc-500">
+            <span>Omzet Kotor Jasa</span>
+            <TrendingUp className="h-4 w-4 text-[#B45309]" />
+          </div>
+          <p className="mt-2 font-serif text-2xl font-bold text-[#18181B]">
+            {formatCurrencyIdr(report.grossRevenue)}
+          </p>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            Dari {report.paidTransactions} transaksi berbayar
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 shadow-card">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#B45309]">
+            <span>Total Komisi Tim</span>
+            <Users className="h-4 w-4 text-[#B45309]" />
+          </div>
+          <p className="mt-2 font-serif text-2xl font-bold text-[#92400E]">
+            {formatCurrencyIdr(report.totalStaffCommission)}
+          </p>
+          <p className="mt-1 text-[11px] text-amber-800/80">
+            Hak bagi hasil seluruh {meta.staffLabelPlural}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-card">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#059669]">
+            <span>Pendapatan Bersih Owner</span>
+            <Wallet className="h-4 w-4 text-[#059669]" />
+          </div>
+          <p className="mt-2 font-serif text-2xl font-bold text-emerald-950">
+            {formatCurrencyIdr(report.ownerNetIncome)}
+          </p>
+          <p className="mt-1 text-[11px] text-emerald-800">
+            Omzet kotor dikurangi komisi tim
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-zinc-500">
+            <span>Tip &amp; Klaim Gratis</span>
+            <Award className="h-4 w-4 text-zinc-500" />
+          </div>
+          <p className="mt-2 font-serif text-2xl font-bold text-[#18181B]">
+            {formatCurrencyIdr(report.totalTips)}
+          </p>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            Tip langsung staf • {report.rewardRedemptions}x redeem gratis
+          </p>
+        </div>
+      </div>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card sm:p-6">
+        <div className="border-b border-zinc-100 pb-3">
+          <h2 className="font-serif text-lg font-bold text-[#18181B]">
+            Rincian Omzet &amp; Komisi per {meta.staffLabel}
+          </h2>
+          <p className="text-xs text-zinc-500">
+            Tarif komisi (%) diambil otomatis dari profil aset pegawai di menu Pengaturan.
+          </p>
+        </div>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                <th className="py-3 pr-4">Nama {meta.staffLabel}</th>
+                <th className="py-3 px-3 text-center">Transaksi</th>
+                <th className="py-3 px-3 text-right">Omzet Jasa</th>
+                <th className="py-3 px-3 text-center">Tarif Komisi</th>
+                <th className="py-3 px-3 text-right text-[#B45309]">Hak Komisi</th>
+                <th className="py-3 px-3 text-right">Tip</th>
+                <th className="py-3 pl-3 text-right text-[#059669]">Bagian Toko</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {report.staffBreakdown.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-6 text-center text-zinc-400">
+                    Belum ada data pegawai terdaftar.
+                  </td>
+                </tr>
+              ) : (
+                report.staffBreakdown.map((row) => (
+                  <tr key={row.staffId} className="hover:bg-[#F8F7F4]/70">
+                    <td className="py-3.5 pr-4">
+                      <p className="font-bold text-[#18181B]">{row.name}</p>
+                      <p className="text-[11px] text-zinc-500">{row.roleLabel}</p>
+                    </td>
+                    <td className="py-3.5 px-3 text-center font-semibold text-zinc-700">
+                      {row.txCount}x
+                    </td>
+                    <td className="py-3.5 px-3 text-right font-semibold text-[#18181B]">
+                      {formatCurrencyIdr(row.grossSales)}
+                    </td>
+                    <td className="py-3.5 px-3 text-center">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 font-bold text-[#B45309]">
+                        {row.commissionRate}
+                        <Percent className="h-2.5 w-2.5" />
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-3 text-right font-bold text-[#B45309]">
+                      {formatCurrencyIdr(row.commissionAmount)}
+                    </td>
+                    <td className="py-3.5 px-3 text-right text-zinc-600">
+                      {formatCurrencyIdr(row.tips)}
+                    </td>
+                    <td className="py-3.5 pl-3 text-right font-bold text-[#059669]">
+                      {formatCurrencyIdr(row.netStoreShare)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+            {report.staffBreakdown.length > 0 && (
+              <tfoot>
+                <tr className="border-t-2 border-zinc-200 bg-[#F8F7F4] font-bold text-[#18181B]">
+                  <td className="py-3 pr-4">TOTAL</td>
+                  <td className="py-3 px-3 text-center">{report.paidTransactions}x</td>
+                  <td className="py-3 px-3 text-right">{formatCurrencyIdr(report.grossRevenue)}</td>
+                  <td className="py-3 px-3 text-center">-</td>
+                  <td className="py-3 px-3 text-right text-[#B45309]">
+                    {formatCurrencyIdr(report.totalStaffCommission)}
+                  </td>
+                  <td className="py-3 px-3 text-right">{formatCurrencyIdr(report.totalTips)}</td>
+                  <td className="py-3 pl-3 text-right text-[#059669]">
+                    {formatCurrencyIdr(report.ownerNetIncome)}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-card sm:p-6">
+        <div className="flex items-center gap-2 border-b border-zinc-100 pb-3">
+          <Receipt className="h-4 w-4 text-[#B45309]" />
+          <h2 className="font-serif text-lg font-bold text-[#18181B]">
+            Kontribusi Pendapatan per Layanan
+          </h2>
+        </div>
+
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {report.serviceBreakdown.length === 0 ? (
+            <p className="text-xs text-zinc-500">Belum ada transaksi pada periode ini.</p>
+          ) : (
+            report.serviceBreakdown.map((srv) => (
+              <div
+                key={srv.serviceName}
+                className="flex items-center justify-between rounded-xl border border-zinc-200 bg-[#F8F7F4] p-3 text-xs"
+              >
+                <div className="min-w-0 pr-2">
+                  <p className="truncate font-bold text-[#18181B]">{srv.serviceName}</p>
+                  <p className="text-[11px] text-zinc-500">{srv.count}x dikerjakan</p>
+                </div>
+                <span className="shrink-0 font-bold text-[#B45309]">
+                  {formatCurrencyIdr(srv.totalRevenue)}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
